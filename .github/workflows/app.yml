@@ -684,6 +684,27 @@ jobs:
               attached = True
           if attached and isinstance(compose.setdefault("networks", {}), dict):
               compose["networks"].setdefault("dokploy-network", {"external": True})
+          # Health gate (D-094). `docker compose up -d` waits for a `service_healthy` dependency and exits non-zero
+          # when it never gets healthy, so Dokploy marks the deployment failed. The release key may not read
+          # containers, so this one-shot service is how the release learns that the app did not come up.
+          services = compose.get("services") or {}
+          checked = []
+          for name, spec in services.items():
+              check = spec.get("healthcheck") if isinstance(spec, dict) else None
+              if not isinstance(check, dict) or check.get("disable") or check.get("test") in (["NONE"], "NONE"):
+                  continue
+              if not spec.get("profiles"):
+                  checked.append(name)
+          if checked:
+              services["sealedstack-health"] = {
+                  "image": "busybox:1.36.1",
+                  "command": ["true"],
+                  "restart": "no",
+                  "depends_on": {name: {"condition": "service_healthy"} for name in checked},
+              }
+              print("the release waits until these services are healthy:", ", ".join(checked))
+          else:
+              print("::warning::no service has a healthcheck in the compose file, so the release cannot tell whether the app came up")
           os.makedirs(".build", exist_ok=True)
           with open(".build/deploy-compose.yml", "w", encoding="utf-8") as handle:
               yaml.safe_dump(compose, handle, sort_keys=False)
@@ -896,8 +917,11 @@ jobs:
           python3 - <<'PY'
           import json
           import os
+          import re
           import time
           import urllib.request
+
+          import yaml
 
           url = os.environ["DOKPLOY_URL"].rstrip("/")
           key = os.environ["DOKPLOY_KEY"]
@@ -905,6 +929,10 @@ jobs:
           mode = os.environ.get("MODE", "ci")
           ids = json.loads(os.environ["COMPOSE_IDS"] or "{}")
           compose_file = ""
+          with open("sealedstack.yaml", encoding="utf-8") as handle:
+              secrets = (yaml.safe_load(handle) or {}).get("secrets")
+          # The {provider, keys} form only; the list form is filled in by the infra repo's apply.
+          secrets = secrets if isinstance(secrets, dict) else {}
           if mode != "server":
               with open(".build/deploy-compose.yml", encoding="utf-8") as handle:
                   compose_file = handle.read()
@@ -918,6 +946,34 @@ jobs:
               with urllib.request.urlopen(req, timeout=30) as resp:
                   raw = resp.read()
               return json.loads(raw) if raw else None
+
+          def missing_references(lines):
+              """D-094: a key newly listed in sealedstack.yaml gets its reference here, without an infra apply.
+
+              Only next to an existing reference to the same provider (which proves the provider exists), and only
+              references, never values. A key that has any line already is left alone.
+              """
+              keys = [str(k) for k in secrets.get("keys") or []]
+              present, providers = set(), set()
+              for line in lines:
+                  match = re.match(r"\s*([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$", line)
+                  if not match:
+                      continue
+                  present.add(match.group(1))
+                  ref = re.fullmatch(r"""\s*["']?\$\{\{vault\.([A-Za-z0-9_-]+)\.([A-Z0-9_]+)\}\}["']?\s*""", match.group(2))
+                  if ref and match.group(1) in keys:
+                      providers.add(ref.group(1))
+              missing = [k for k in keys if k not in present]
+              if not missing:
+                  return []
+              provider = str(secrets.get("provider") or "") or (next(iter(providers)) if len(providers) == 1 else "")
+              if provider not in providers:
+                  print(f"::warning::{', '.join(missing)} listed in sealedstack.yaml but not set in Dokploy, and no existing "
+                        "reference shows which secrets provider to use. Run apply in the infra repo, then release again.")
+                  return []
+              print(f"adding secret references from provider '{provider}': {', '.join(missing)}")
+              # Split so that Actions does not read the reference as one of its own expressions.
+              return ["%s=$" % k + "{{vault.%s.%s}}" % (provider, k) for k in missing]
 
           def deploy_ids(compose_id):
               rows = api(f"/api/deployment.allByCompose?composeId={compose_id}") or []
@@ -936,7 +992,8 @@ jobs:
                       out.append(line)
               if not found:
                   out.append(f"APP_VERSION={version}")
-              body = {"composeId": compose_id, "env": "\n".join(out)}
+              added = missing_references(out)
+              body = {"composeId": compose_id, "env": "\n".join(out + added)}
               if mode == "server":
                   # server mode: Dokploy builds from the git ref; release only
                   # moves the branch to the version tag (spec 4.4).
@@ -946,6 +1003,14 @@ jobs:
               api("/api/compose.update", "POST", body)
               before = deploy_ids(compose_id)
               api("/api/compose.deploy", "POST", {"composeId": compose_id})
+
+              def fail(message):
+                  # A reference Dokploy cannot resolve fails every later deploy, so take back what this run added.
+                  if added:
+                      api("/api/compose.update", "POST", {"composeId": compose_id, "env": "\n".join(out)})
+                      print("removed the secret references this release added")
+                  raise SystemExit(message)
+
               deadline = time.time() + 600
               new_id, status = None, None
               while time.time() < deadline:
@@ -957,10 +1022,11 @@ jobs:
                       if status == "done":
                           break
                       if status in ("error", "unknown", "timeout"):
-                          raise SystemExit(f"{server}: deployment {new_id} {status}")
+                          fail(f"{server}: deployment {new_id} {status}. See its log in Dokploy; 'dependency failed to "
+                               "start' means a service did not get healthy. The new version may still be running.")
                   time.sleep(5)
               if status != "done":
-                  raise SystemExit(f"{server}: deployment {new_id or 'unknown'} did not reach done (status={status})")
+                  fail(f"{server}: deployment {new_id or 'unknown'} did not reach done (status={status})")
               print(f"{server}: deployment {new_id} done")
           PY
 

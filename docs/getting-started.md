@@ -275,6 +275,10 @@ at any time (Run workflow, or `/sealedstack drift`) whatever the variable says
 | Recover from a problem or restore a database | Follow the Status issue comment; `backup check` and `backup restore` | [journey G](user-experience.md#10-journey-g-when-something-goes-wrong), [backups](restore-drill.md) |
 | Use GitLab instead | Swap the workflow file for the CI include | [journey H](user-experience.md#11-journey-h-moving-to-gitlab) |
 
+A release also adds the reference for a secret key newly listed in `sealedstack.yaml` (the `{provider, keys}` form), so
+no `apply` is needed for that, and it fails when a service with a compose `healthcheck` does not get healthy. Give each
+long-running service a `healthcheck` in the compose file. A failed release does not roll back (D-094).
+
 ## Optional: a terminal in a Codespace
 
 Setup generates `.devcontainer/devcontainer.json` pinned to the engine image.
