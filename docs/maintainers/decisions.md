@@ -458,3 +458,9 @@ Docs-only changes skip `tofu` and the Docker checks; changes outside the paths a
 **Why:** paisa added a secret key and released; only `apply` writes references, so the value arrived empty, the API crash-looped for about 30 minutes, and the release reported success.
 **Rejected:** giving the release member `canAccessToDocker` to poll container health (it can then inspect every app's containers, including their environment); an HTTP probe from the runner (the app sits behind the gate); automatic rollback (the new version may already have migrated the database).
 **Open:** no rollback; a healthcheck declared only in a Dockerfile is not seen; `mode: server` apps have no health gate; not yet run against a live Dokploy.
+
+### D-095 — A gate policy can name its one login method · 2026-12-25 · accepted
+**Decision:** `gate.policies.<name>.identity_provider` (optional) is the ID of an existing Zero Trust identity provider. Access apps using that policy set `allowed_idps` to it and `auto_redirect_to_identity`. The provider itself is added by the owner, outside sealedstack.
+**Why:** paisa users signed in twice (Access, then Clerk). With Clerk as an OIDC provider and only that method allowed, one sign-in covers both.
+**Rejected:** a key on the app (the policy already describes who gets in and how); creating the identity provider from config (it needs the vendor's client secret and a token with more permissions); deleting the other login methods (affects every app in the account).
+**Open:** if the named provider is down, those hostnames cannot be opened until the key is removed and applied, or the app is changed in the dashboard. Not yet applied to a live account.

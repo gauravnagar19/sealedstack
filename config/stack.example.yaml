@@ -37,6 +37,9 @@ cloudflare:
 gate:
   policies:
     owner-only: { emails: [you@example.com], session: 24h }
+    # identity_provider (optional, D-095): the ID of a login method you added in Zero Trust.
+    # Hostnames on that policy go straight to it instead of showing the choice of logins.
+    # my-sso: { emails: [you@example.com], session: 24h, identity_provider: 00000000-0000-0000-0000-000000000000 }
   catch_all: true
   # Hostnames served outside sealedstack (a vendor's CNAME, e.g. clerk.example.com) that the
   # catch-all must let through: each gets a Bypass Access app (D-092).

@@ -16,6 +16,8 @@ variable "policies" {
   type = map(object({
     emails  = list(string)
     session = string
+    # ID of an existing Zero Trust identity provider (D-095).
+    identity_provider = optional(string)
   }))
 }
 

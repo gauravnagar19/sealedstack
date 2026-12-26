@@ -230,6 +230,11 @@
                 "session": {
                   "type": "string",
                   "pattern": "^[0-9]+(m|h|d)$"
+                },
+                "identity_provider": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                  "description": "ID of a Zero Trust identity provider. Hostnames on this policy offer only that login method and redirect straight to it."
                 }
               }
             }

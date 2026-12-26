@@ -22,6 +22,11 @@ resource "cloudflare_zero_trust_access_application" "gated" {
   domain           = each.key
   session_duration = var.policies[each.value].session
   policies         = [{ id = cloudflare_zero_trust_access_policy.policy[each.value].id }]
+
+  # D-095: with an identity_provider, offer only that login and skip the chooser.
+  # Unset (null) leaves Cloudflare's default, so other apps do not change.
+  allowed_idps              = var.policies[each.value].identity_provider == null ? null : [var.policies[each.value].identity_provider]
+  auto_redirect_to_identity = var.policies[each.value].identity_provider == null ? null : true
 }
 
 resource "cloudflare_zero_trust_access_policy" "deny_all" {
