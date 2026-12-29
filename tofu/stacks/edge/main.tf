@@ -192,6 +192,24 @@ locals {
     join(" ", [for hostname in local.app_hostnames : "\"${hostname}\""]),
   )
 
+  # Rate limiting (D-096), opt-in per app. A zone has one `http_ratelimit` ruleset, so all apps' rules live in it.
+  # Apps with the same limits share one rule (the Free plan allows only one), and so one counter per client IP.
+  # `scope: zone` matches on the path alone, because Free plan rate limiting expressions cannot read the hostname.
+  rate_limited = {
+    for name, app in local.deployable : name => {
+      key      = "${app.rate_limit.requests}/${try(app.rate_limit.period, 10)}/${try(app.rate_limit.block_for, 10)}"
+      requests = app.rate_limit.requests
+      period   = try(app.rate_limit.period, 10)
+      block    = try(app.rate_limit.block_for, 10)
+      scope    = app.rate_limit.scope
+      terms = compact([
+        app.rate_limit.scope == "app" ? format("http.host in {%s}", join(" ", [for hostname in sort(app.hostnames) : "\"${hostname}\""])) : "",
+        length(try(app.rate_limit.paths, [])) > 0 ? format("(%s)", join(" or ", [for path in app.rate_limit.paths : "starts_with(http.request.uri.path, \"${path}\")"])) : "",
+      ])
+    } if try(app.rate_limit, null) != null
+  }
+  rate_limit_groups = { for name, limit in local.rate_limited : limit.key => name... }
+
   backup_bucket = (
     local.backup_is_r2 ? one(module.backup_r2[*].bucket) :
     local.backup_is_s3 ? one(module.backup_s3[*].bucket) :
@@ -405,6 +423,45 @@ resource "cloudflare_ruleset" "security_headers" {
       }
     }
   }]
+}
+
+# Nothing is created unless an app declares `rate_limit`, so a zone's own rate limiting rules are left alone until then.
+# From then on OpenTofu owns the phase: rules added by hand to this ruleset are removed by the next apply.
+resource "cloudflare_ruleset" "rate_limit" {
+  count    = local.use_cloudflare_ingress && length(local.rate_limited) > 0 ? 1 : 0
+  provider = cloudflare.this["default"]
+
+  zone_id = local.cloudflare_zone_id
+  name    = "sealedstack-ratelimit"
+  kind    = "zone"
+  phase   = "http_ratelimit"
+
+  # Refused at plan time on a Free zone, so an apply does not stop half way on Cloudflare's answer.
+  lifecycle {
+    precondition {
+      condition = try(data.cloudflare_zone.this[0].plan.legacy_id, "") != "free" || (
+        length(local.rate_limit_groups) == 1 &&
+        alltrue([for limit in values(local.rate_limited) : limit.scope == "zone" && limit.period == 10 && limit.block == 10])
+      )
+      error_message = "The Cloudflare Free plan allows one rate limiting rule: every rate_limit needs scope: zone, period: 10, block_for: 10 and the same requests."
+    }
+  }
+
+  rules = [
+    for key, names in local.rate_limit_groups : {
+      action      = "block"
+      description = "rate-limit ${join(", ", names)}"
+      enabled     = true
+      expression  = join(" or ", [for name in names : "(${join(" and ", local.rate_limited[name].terms)})"])
+      ratelimit = {
+        # Cloudflare counts per data centre and requires `cf.colo.id` with any other characteristic.
+        characteristics     = ["cf.colo.id", "ip.src"]
+        requests_per_period = local.rate_limited[names[0]].requests
+        period              = local.rate_limited[names[0]].period
+        mitigation_timeout  = local.rate_limited[names[0]].block
+      }
+    }
+  ]
 }
 
 # --- backup slot ------------------------------------------------------------

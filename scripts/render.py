@@ -283,6 +283,7 @@ def build_app(
         "redirects": entry.get("redirects", {}),
         "access": entry.get("access", "public"),
         "user_auth": entry.get("user_auth"),
+        "rate_limit": entry.get("rate_limit"),
         "web": manifest.get("web", dict(DEFAULT_WEB)),
         "needs": manifest.get("needs", {}),
         "secrets": manifest.get("secrets", []) if isinstance(manifest.get("secrets"), list) else [],

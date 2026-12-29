@@ -110,6 +110,61 @@
               },
               "description": "Per-app secret key overrides (D-050): secret NAME -> source key (default <app>.<NAME>)."
             },
+            "rate_limit": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Cloudflare rate limiting rule for this app, per client IP (D-096). Off when absent.",
+              "required": [
+                "scope",
+                "requests"
+              ],
+              "if": {
+                "properties": {
+                  "scope": {
+                    "const": "zone"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "paths"
+                ]
+              },
+              "properties": {
+                "scope": {
+                  "enum": [
+                    "app",
+                    "zone"
+                  ],
+                  "description": "`app`: only this app's hostnames (Cloudflare Pro or higher). `zone`: match on `paths` alone, on every hostname of the zone (the only form the Free plan accepts)."
+                },
+                "paths": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^/[A-Za-z0-9._~/-]*$"
+                  },
+                  "description": "Path prefixes to count, e.g. /api/."
+                },
+                "requests": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Requests one IP may make in `period` seconds before it is blocked."
+                },
+                "period": {
+                  "enum": [10, 15, 20, 30, 40, 45, 60, 90, 120, 180, 240, 300, 480, 600, 900, 1200, 1800, 2400, 3600, 65535, 86400],
+                  "default": 10,
+                  "description": "Counting window in seconds. Free allows 10 only."
+                },
+                "block_for": {
+                  "enum": [10, 15, 20, 30, 40, 45, 60, 90, 120, 180, 240, 300, 480, 600, 900, 1200, 1800, 2400, 3600, 65535, 86400],
+                  "default": 10,
+                  "description": "Seconds a client over the limit gets HTTP 429. Free allows 10 only."
+                }
+              }
+            },
             "drill": {
               "type": "object",
               "additionalProperties": false,

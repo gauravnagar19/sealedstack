@@ -22,6 +22,7 @@ nav:
       - Infra repo and the tool image: infra-repo.md
       - CI/CD: ci-cd.md
   - Operations:
+      - Rate limiting: rate-limiting.md
       - Netcup firewall: netcup-firewall.md
       - Netcup reinstall: netcup-reinstall.md
       - Backups and restore drills: restore-drill.md
