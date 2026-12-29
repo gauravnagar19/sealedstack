@@ -577,6 +577,43 @@ def _json_or_none(response: Any) -> dict:
     return data if isinstance(data, dict) else {}
 
 
+def _check_rate_limit_ruleset(ctx: CheckContext, headers: Mapping[str, str], zone_id: str) -> list[Result]:
+    """D-096: a zone has one ``http_ratelimit`` ruleset. Say what apply would do to rules that are already there.
+
+    Silent unless an app declares ``rate_limit``."""
+    apps = (ctx.config.apps or {}).get("apps") or {}
+    if not any((entry or {}).get("rate_limit") and (entry or {}).get("enabled") is not False for entry in apps.values()):
+        return []
+
+    def row(status: str, detail: str, fix: str = "") -> list[Result]:
+        return [Result("cloudflare.rate_limit", "cloudflare", status, detail=detail, fix=fix, docs=DOCS_CF)]
+
+    url = f"{CF_API}/zones/{zone_id}/rulesets/phases/http_ratelimit/entrypoint"
+    try:
+        response = ctx.http.request("GET", url, headers=headers)
+    except Exception as exc:  # noqa: BLE001
+        return row("warn", f"could not read the zone's rate limiting rules ({exc})")
+    if response.status == 404:
+        return row("ok", "the zone has no rate limiting ruleset yet")
+    if response.status != 200:
+        return row("warn", f"could not read the zone's rate limiting rules (HTTP {response.status})",
+                   "the token needs 'Zone · WAF: Edit'")
+    ruleset = _json_or_none(response).get("result") or {}
+    rules = ruleset.get("rules") or []
+    if ruleset.get("name") != "sealedstack-ratelimit":
+        return row(
+            "fail" if rules else "warn",
+            f"the zone already has a rate limiting ruleset that sealedstack did not create ({len(rules)} rule(s)); "
+            "a zone holds only one, so apply cannot create sealedstack's",
+            "delete it in the dashboard (Security rules) after noting the rules you want to keep, "
+            "or remove rate_limit from apps.yaml",
+        )
+    by_hand = [rule for rule in rules if not str(rule.get("description") or "").startswith("rate-limit ")]
+    if by_hand:
+        return row("warn", f"{len(by_hand)} rate limiting rule(s) added by hand will be removed by the next apply")
+    return row("ok", "sealedstack owns the zone's rate limiting ruleset")
+
+
 def check_cloudflare(ctx: CheckContext) -> list[Result]:
     token = secret_value(ctx, "CLOUDFLARE_API_TOKEN")
     if not token:
@@ -716,6 +753,9 @@ def check_cloudflare(ctx: CheckContext) -> list[Result]:
                     docs=DOCS_CF,
                 )
             )
+
+    if zone_id:
+        results.extend(_check_rate_limit_ruleset(ctx, headers, zone_id))
 
     if account_id:
         try:

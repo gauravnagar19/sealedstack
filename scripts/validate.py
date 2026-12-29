@@ -139,6 +139,13 @@ def check_cross_file(stack: dict, servers: dict, apps: dict) -> list[str]:
                 f"app '{name}': user_auth set but stack.yaml has no slots.user_auth"
             )
 
+    # D-096: rate limiting rules are Cloudflare rules in front of the tunnel.
+    for name, entry in (apps.get("apps") or {}).items():
+        if entry.get("enabled") is False or not entry.get("rate_limit"):
+            continue
+        if (stack.get("slots") or {}).get("ingress") != "cloudflare":
+            problems.append(f"app '{name}': rate_limit needs slots.ingress: cloudflare")
+
     # D-026: the user's imported policy is the source of truth; sealedstack only
     # merges its block into it. Refuse to plan without it unless explicitly
     # unmanaged, and require the MagicDNS suffix for fully-qualified hostnames.
@@ -247,6 +254,19 @@ def main() -> int:
 
     print("validate: cross-file rules")
     report.check("config consistency", check_cross_file(stack, servers, apps))
+
+    limits = {
+        (limit.get("requests"), limit.get("period", 10), limit.get("block_for", 10))
+        for limit in (
+            entry.get("rate_limit") for entry in (apps.get("apps") or {}).values() if entry.get("enabled") is not False
+        )
+        if isinstance(limit, dict)
+    }
+    if len(limits) > 1:
+        report.warn(
+            f"rate_limit: {len(limits)} different limits make {len(limits)} Cloudflare rules; the Free plan allows 1 "
+            "(give the apps the same requests, period and block_for to share a rule)"
+        )
 
     print("validate: registry")
     report.check("registry files", reg_mod.schema_errors())

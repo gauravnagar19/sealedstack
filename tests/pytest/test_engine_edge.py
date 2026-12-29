@@ -215,3 +215,37 @@ def test_edge_apply_still_fails_when_the_outputs_cannot_be_read(tmp_path, monkey
     rc = edge.run(config, {"BWS_ACCESS_TOKEN": "t"}, "apply", source=FakeSource(REQUIRED),
                   runner=lambda argv: 0, output_runner=lambda argv: (1, ""))
     assert rc == 1
+
+
+# -- D-096: opt-in rate limiting ----------------------------------------------------------------------------------------
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_rate_limit_ruleset_exists_only_when_an_app_asks_for_it():
+    block = _block("rate_limit")
+    assert 'phase   = "http_ratelimit"' in block
+    assert "length(local.rate_limited) > 0 ? 1 : 0" in block
+    assert '["cf.colo.id", "ip.src"]' in block and 'action      = "block"' in block
+    assert "precondition" in block and 'plan.legacy_id, "") != "free"' in block
+
+
+@pytest.mark.parametrize(
+    "limit,valid",
+    [
+        ({"scope": "zone", "paths": ["/api/"], "requests": 100}, True),
+        ({"scope": "app", "requests": 100, "period": 60, "block_for": 600}, True),
+        ({"scope": "zone", "requests": 100}, False),  # zone without paths would count everything, everywhere
+        ({"paths": ["/api/"], "requests": 100}, False),  # the scope is always chosen
+        ({"scope": "zone", "paths": ["/api/"]}, False),
+        ({"scope": "zone", "paths": ['/a") or true'], "requests": 1}, False),  # no quoting out of the expression
+        ({"scope": "zone", "paths": ["/api/"], "requests": 0}, False),
+        ({"scope": "zone", "paths": ["/api/"], "requests": 1, "period": 11}, False),
+    ],
+)
+def test_rate_limit_schema(limit, valid):
+    from jsonschema import Draft202012Validator
+
+    schema = json.loads((ROOT / "schemas" / "apps.schema.json").read_text(encoding="utf-8"))
+    app = {"source": {"image": "x"}, "servers": ["web-1"], "hostnames": ["a.example.com"], "access": "public"}
+    apps = {"apps": {"a": {**app, "rate_limit": limit}}}
+    assert Draft202012Validator(schema).is_valid(apps) is valid

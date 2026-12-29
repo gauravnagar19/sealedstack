@@ -361,6 +361,7 @@ The rule table, the same on every provider:
 | Access | Reusable policies from `stack.yaml`; one self-hosted app per gated hostname; a `catch-all` app on `*.<domain>`; a Bypass policy for `user_auth.webhook_paths` |
 | WAF | One custom rule, `block-scanner-paths`, built from `edge_security.blocked_paths` |
 | Bots | Bot Fight Mode and AI-bot blocking per `edge_security` |
+| Rate limiting | Opt-in per app (`apps.yaml` `rate_limit`): one zone ruleset, `sealedstack-ratelimit`, phase `http_ratelimit` (D-096) |
 | Response headers | A response-header transform, `security-response-headers`, sets `Permissions-Policy`, `X-Content-Type-Options`, `Referrer-Policy` and HSTS on every app hostname; off with `edge_security.security_headers: false` (D-078) |
 | TLS | Zone settings `min_tls_version` (default 1.2) and `ciphers` (AEAD ECDHE suites only; opt-in, needs Advanced Certificate Manager), from `edge_security.min_tls_version` / `restrict_tls_ciphers` (D-079) |
 | Redirects | A single redirect rule for each `redirects:` entry (`www` → apex, 301) |

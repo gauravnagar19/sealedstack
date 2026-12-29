@@ -22,6 +22,7 @@ with an AI agent while you do. The way sealedstack is built, and why, is kept ap
 - [Config repository](config-repo.md): keep `config/` in a private repo (`SEALEDSTACK_CONFIG`).
 - [Infra repo and the tool image](infra-repo.md): the three-repo model, `bin/sealedstack`, upgrades.
 - [CI/CD](ci-cd.md): releases from GitHub, GitLab, Gitea and others.
+- [Rate limiting](rate-limiting.md): an opt-in Cloudflare limit per app, and what the Free plan allows.
 - [Netcup firewall](netcup-firewall.md): the manual rule table for the Netcup SCP adapter.
 - [Netcup reinstall](netcup-reinstall.md): wipe and reinstall a Netcup server from CI.
 

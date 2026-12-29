@@ -18,3 +18,11 @@ apps:
   #     CLERK_SECRET_KEY: shop.CLERK_SECRET_KEY
   #   access: public                              # in-app auth (Clerk)
   #   user_auth: clerk
+  #   # Optional Cloudflare rate limit, per client IP (docs/rate-limiting.md). Off when absent.
+  #   # `zone` + the values 10 and 10 is what the Cloudflare Free plan accepts.
+  #   rate_limit:
+  #     scope: zone          # zone: these paths on every hostname of the zone; app: this app only (Pro or higher)
+  #     paths: ["/api/"]
+  #     requests: 100        # more than this in `period` seconds gets HTTP 429
+  #     period: 10
+  #     block_for: 10

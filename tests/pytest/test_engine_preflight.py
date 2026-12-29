@@ -537,3 +537,32 @@ def test_release_variables_are_checked_once_per_repo_and_only_for_tailscale(tmp_
     other = by_id(preflight.check_forge(make_ctx(tmp_path / "b", make_config(tmp_path / "b", stack=stack, apps=FORGE_APPS), env={"GH_TOKEN": FINE_GRAINED}, http=github_stub())))
     assert not any(k.startswith("forge.release_vars.") for k in other)
     assert not any(k.startswith("forge.release_vars.") for k in by_id(preflight.check_forge(make_ctx(tmp_path / "c", make_config(tmp_path / "c", apps=FORGE_APPS), env={}))))
+
+
+# --------------------------------------------------------------------------- #
+# rate limiting (D-096)
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize(
+    "status,ruleset,expected",
+    [
+        (404, None, "ok"),
+        (200, {"name": "sealedstack-ratelimit", "rules": [{"description": "rate-limit hello"}]}, "ok"),
+        (200, {"name": "sealedstack-ratelimit", "rules": [{"description": "mine"}]}, "warn"),
+        (200, {"name": "default", "rules": [{"description": "mine"}]}, "fail"),
+        (200, {"name": "default"}, "warn"),
+        (403, None, "warn"),
+    ],
+)
+def test_check_reports_existing_rate_limiting_rules(tmp_path, status, ruleset, expected):
+    hello = {**APPS["apps"]["hello"], "rate_limit": {"scope": "zone", "paths": ["/api/"], "requests": 100}}
+    config = make_config(tmp_path, apps={"apps": {"hello": hello}})
+    http = StubClient().add("http_ratelimit", Route(status=status, json_body={"success": status == 200, "result": ruleset}))
+    ctx = make_ctx(tmp_path, config, env={}, http=http)
+    results = preflight._check_rate_limit_ruleset(ctx, {}, "zone123")
+    assert [r.status for r in results] == [expected]
+
+
+def test_check_says_nothing_about_rate_limiting_when_no_app_uses_it(tmp_path):
+    config = make_config(tmp_path)
+    ctx = make_ctx(tmp_path, config, env={}, http=StubClient())
+    assert preflight._check_rate_limit_ruleset(ctx, {}, "zone123") == []
