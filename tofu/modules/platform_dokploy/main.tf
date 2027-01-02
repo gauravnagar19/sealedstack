@@ -160,6 +160,7 @@ resource "dokploy_postgres" "this" {
   database_user     = var.database.user
   database_password = random_password.db[0].result
   docker_image      = "postgres:${var.database.version}"
+  memory_limit      = var.database.memory_bytes
 
   lifecycle {
     # Never let a render hiccup or a config mistake destroy a live database (C2).
@@ -268,6 +269,7 @@ resource "dokploy_redis" "this" {
   server_id         = lookup(var.server_ids, var.servers[0], null)
   database_password = random_password.redis[0].result
   docker_image      = "redis:${var.redis.version}"
+  memory_limit      = var.redis.memory_bytes
 
   lifecycle {
     prevent_destroy = true

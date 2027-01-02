@@ -240,6 +240,7 @@ needs:
     env: DATABASE_URL                       # platform injects the connection string here
     backup: { every: 6h, keep: 28 }
     restore_on_create: latest
+    memory: 4g                              # optional container limit, also on needs.redis (D-097)
 secrets: [CLERK_SECRET_KEY, CLERK_PUBLISHABLE_KEY, CLERK_WEBHOOK_SECRET]
 user_auth:
   webhook_paths: [/api/webhooks/clerk]      # exempted from the gate; the app verifies signatures

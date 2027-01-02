@@ -87,6 +87,8 @@ locals {
       cron              = lookup(local.backup_cron, try(pg.backup.every, "6h"), "0 */6 * * *")
       keep              = try(pg.backup.keep, 28)
       restore_on_create = try(pg.restore_on_create, null) != null
+      # "10g" or "512m" -> bytes, the unit Dokploy takes (D-097).
+      memory_bytes = try(format("%d", tonumber(substr(pg.memory, 0, length(pg.memory) - 1)) * (endswith(pg.memory, "g") ? 1073741824 : 1048576)), null)
     }
     if pg != null && try(pg.provider, "dokploy") == "dokploy"
   }
@@ -104,9 +106,10 @@ locals {
   redises = {
     for name, app in local.deployable :
     name => try(app.manifest.needs.redis, null) == null ? null : {
-      name    = "${name}-redis"
-      version = try(app.manifest.needs.redis.version, "7")
-      env     = app.manifest.needs.redis.env
+      name         = "${name}-redis"
+      version      = try(app.manifest.needs.redis.version, "7")
+      env          = app.manifest.needs.redis.env
+      memory_bytes = try(format("%d", tonumber(substr(app.manifest.needs.redis.memory, 0, length(app.manifest.needs.redis.memory) - 1)) * (endswith(app.manifest.needs.redis.memory, "g") ? 1073741824 : 1048576)), null)
     }
   }
 

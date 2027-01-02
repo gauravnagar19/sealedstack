@@ -92,6 +92,11 @@
                 }
               }
             },
+            "memory": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*(m|g)$",
+              "description": "Memory limit of the container, as in compose: 512m, 10g. Without it there is no limit. Changing it restarts the service."
+            },
             "restore_on_create": {
               "type": "string",
               "minLength": 1
@@ -112,6 +117,11 @@
             "env": {
               "type": "string",
               "minLength": 1
+            },
+            "memory": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*(m|g)$",
+              "description": "Memory limit of the container, as in compose: 512m, 10g. Without it there is no limit. Changing it restarts the service."
             },
             "env_host": {
               "type": "string",

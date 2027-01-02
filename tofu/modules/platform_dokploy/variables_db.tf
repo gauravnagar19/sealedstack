@@ -9,6 +9,7 @@ variable "database" {
     cron              = string
     keep              = number
     restore_on_create = bool
+    memory_bytes      = optional(string) # whole bytes; null = no limit
   })
   default = null
 }
@@ -73,9 +74,10 @@ variable "volumes" {
 variable "redis" {
   description = "Dokploy-managed Redis/Valkey on servers[0] (needs.redis)."
   type = object({
-    name    = string
-    version = string
-    env     = string
+    name         = string
+    version      = string
+    env          = string
+    memory_bytes = optional(string) # whole bytes; null = no limit
   })
   default = null
 }
