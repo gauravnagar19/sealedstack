@@ -156,6 +156,14 @@ def test_it_refuses_a_dirty_tree_a_branch_behind_main_and_nothing_to_ship(world)
     assert "rebase first" in release(world, "--dry-run").stderr
 
 
+def test_work_already_merged_to_main_can_be_released(world):
+    """A pull request merged on GitHub leaves HEAD at origin/main, with commits no release has."""
+    git(world["work"], "push", "-q", "origin", "HEAD:main")
+    out = release(world, "--dry-run")
+    assert out.returncode == 0, out.stderr
+    assert "0.6.14 -> 0.6.15" in out.stdout and "feat: a change" in out.stdout
+
+
 def test_a_version_that_already_exists_is_refused(world):
     out = release(world, "--dry-run", "--version", "0.6.14")
     assert out.returncode != 0 and "already exists" in out.stderr
