@@ -4,7 +4,7 @@
 #   scripts/release.sh [--minor | --version X.Y.Z] [--dry-run] [--yes] [--no-wait]
 #
 # What it does, in order, and stops at the first failure:
-#   1. needs a clean tree, HEAD rebased onto origin/main and at least one commit to ship;
+#   1. needs a clean tree, HEAD rebased onto origin/main and at least one commit since the last release;
 #   2. picks the next version: one more than the highest of VERSION on origin/main and every vX.Y.Z tag
 #      (so a release another session cut a minute ago is never reused);
 #   3. writes VERSION and commits "release: X.Y.Z";
@@ -48,7 +48,10 @@ semver='^[0-9]+\.[0-9]+\.[0-9]+$'
 git fetch -q "$remote" --tags
 git rev-parse -q --verify "refs/remotes/$remote/main" >/dev/null || die "no $remote/main to release against"
 git merge-base --is-ancestor "$remote/main" HEAD || die "HEAD does not contain $remote/main; rebase first (git rebase $remote/main)"
-[[ "$(git rev-parse HEAD)" != "$(git rev-parse "$remote/main")" ]] || die "nothing to release: HEAD is $remote/main"
+
+# What ships is everything since the last release on main, so work already merged by pull request counts.
+since="$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' "$remote/main" 2>/dev/null || echo "$remote/main")"
+[[ -n "$(git rev-list -n 1 "$since..HEAD")" ]] || die "nothing to release: no commits since $since"
 
 # The highest version anyone has used: VERSION on main, and every vX.Y.Z tag.
 highest="$(
@@ -67,7 +70,7 @@ fi
 
 echo "release: $highest -> $version"
 echo "commits that ship:"
-git log --oneline "$remote/main..HEAD" | sed 's/^/  /'
+git log --oneline "$since..HEAD" | sed 's/^/  /'
 (( dry == 0 )) || { echo "release: --dry-run, nothing changed"; exit 0; }
 
 printf '%s\n' "$version" > VERSION
