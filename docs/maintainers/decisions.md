@@ -476,3 +476,9 @@ Docs-only changes skip `tofu` and the Docker checks; changes outside the paths a
 **Why:** paisa's API and web containers have limits in their compose file, but the managed services had none, and a limit typed into Dokploy is drift that the next apply removes.
 **Rejected:** a default limit (it would change running databases on upgrade); a CPU limit and a reservation (nobody needs them yet); setting Redis `maxmemory` too (the right eviction policy depends on the app).
 **Open:** changing the value makes Dokploy redeploy the service, so connections drop for a few seconds. Limits are not checked against the server's memory. Not yet applied to a live Dokploy.
+
+### D-098 — A redirect source does not have to be one of the app's hostnames · 2027-01-02 · accepted
+**Decision:** a `redirects:` source must be under the domain and not belong to another app. It no longer has to be in `hostnames`. When it is not, sealedstack creates only the redirect rule, and the proxied DNS record is the user's. The target must still be in `hostnames`.
+**Why:** Cloudflare answers the redirect before the tunnel, so the source needs no route to the app. paisa redirects its apex and `www`, whose DNS records already existed; the redirects worked, but the check kept the status page red.
+**Rejected:** listing the source in `hostnames` to satisfy the check (it also creates a DNS record, which conflicts with an existing one, and routes the address to the app).
+**Open:** nothing checks that the DNS record of such a source exists.

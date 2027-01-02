@@ -129,8 +129,11 @@ def check_cross_file(stack: dict, servers: dict, apps: dict) -> list[str]:
                 problems.append(f"app '{name}': hostname '{hostname}' is not under '{domain}'")
 
         for source, target in (entry.get("redirects") or {}).items():
-            if source not in hostnames:
-                problems.append(f"app '{name}': redirect source '{source}' is not in hostnames")
+            # D-098: Cloudflare answers a redirect before the tunnel, so its source need not be a hostname.
+            if source != domain and not source.endswith("." + domain):
+                problems.append(f"app '{name}': redirect source '{source}' is not under '{domain}'")
+            if source in app_hostnames and source not in hostnames:
+                problems.append(f"app '{name}': redirect source '{source}' belongs to another app")
             if target not in hostnames:
                 problems.append(f"app '{name}': redirect target '{target}' is not in hostnames")
 
