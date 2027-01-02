@@ -470,3 +470,9 @@ Docs-only changes skip `tofu` and the Docker checks; changes outside the paths a
 **Why:** a public app had no request limit at the edge. The Free plan allows one rule, a 10 s period and block, and only the path and verified bot fields, so a hostname cannot be matched there.
 **Rejected:** a zone-wide key in `stack.yaml` (the limit follows from one app's traffic); a default `scope` (matching every hostname of the zone must be a visible choice, and `app` fails on Free); silently merging into or importing a hand-made ruleset (it would take ownership of rules nobody declared).
 **Open:** not yet applied to a live zone.
+
+### D-097 — The managed database and Redis can have a memory limit · 2027-01-02 · accepted
+**Decision:** `needs.postgres.memory` and `needs.redis.memory` (optional, compose style: `512m`, `10g`) set the container's memory limit in Dokploy. Without the key there is no limit, as before.
+**Why:** paisa's API and web containers have limits in their compose file, but the managed services had none, and a limit typed into Dokploy is drift that the next apply removes.
+**Rejected:** a default limit (it would change running databases on upgrade); a CPU limit and a reservation (nobody needs them yet); setting Redis `maxmemory` too (the right eviction policy depends on the app).
+**Open:** changing the value makes Dokploy redeploy the service, so connections drop for a few seconds. Limits are not checked against the server's memory. Not yet applied to a live Dokploy.
